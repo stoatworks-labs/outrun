@@ -23,8 +23,8 @@ suite + /web-tools entry deployed, YouTube video `x1Qe6OMdTlQ` (rendered via
 outruntest --pipe, embeds in README + projects.json), Instagram reel
 published, and a **live WebGL2 demo at outrun.stoatworks-labs.com** (web/
 in-repo, static-assets Worker; shaders.js follows Shaders.cpp, palette
-texture is the harness's own bake). Still **never loaded in real Resolume**.
-OFX port and USER-GUIDE remain future work.
+texture is the harness's own bake). First loaded in real Resolume on
+2026-11-28 (below). OFX port remains future work.
 
 **Why:** `NE01` was taken by [nesolume](https://github.com/stoatworks-labs/nesolume/blob/main/docs/NOTES.md) (`nesolume`) so the IDs are `OU01/OU02`.
 
@@ -36,3 +36,27 @@ the fleet's, both in AGENTS.md: subpixel lattices must drive distance to zero
 past Nyquist (dFdx reads noise → speckle band), and continuous tubes expose
 glow-blur tap ghosting that tinsel's dot lamps hide (three 1.55× pairs, not
 two 1.8× ones).
+
+**2026-11-28, v1.0.8: first time in Resolume, presets, clock, smoother paths.**
+Loaded in Arena 7.29 on the Mac through its REST API, and in Arena 7.27.1 on
+win-lab through the plugin-bench gate (`expect/outrun.json` there; every
+control is measured under Sync Manual, which holds the picture still).
+
+- *Arena presets.* 16 from Presets.h plus 4 extras (Hex Floor, Lissajous,
+  Skyline, Starburst), written on first load. All 20 listed and recalled
+  exactly on the CI build, on both machines.
+- *Clock.* Arena's Mac clock is ~90,000 s at launch; the float phase stepped in
+  1/64ths. Phase now double, wrapped at 10,000 cycles; `outruntest --late`.
+- *Chroma* read premultiplied input as colour; it unpremultiplies now, like
+  Luma. Arena's effect input is premultiplied (measured with Scopes, 11-28).
+- *Lissajous* 48 even chords → 120 placed by worst sag; default sag 10.7 →
+  1.4 px at 1080p, max detail 94.8 → 13.4 px. Cost 0.62 → 0.77 ms at 1080p on
+  the M4 Max. Rejected: Newton refinement (spurs), curvature spacing (hairpins).
+- *Skyline* walls measured, mountains behind buildings.
+- *Not fixed:* the dark centre line on a straight stroke exactly between pixel
+  rows (abs-distance gradient fold). In the guide's "If it looks wrong".
+- *Trap that cost an hour:* Arena's `monitors/1/snapshot.jpg` ignores alpha,
+  so Alpha Line's tile showed its glow as white. I "fixed" the composite to
+  keep rgb ≤ alpha, the check passed, the tile didn't change, and a layer at
+  30% vs 100% opacity proved the snapshot was the cause. Reverted. Judge a
+  transparent-background look over a picture, never alone.

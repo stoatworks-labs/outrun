@@ -82,6 +82,77 @@ black one works, and the Background modes decide whether the clip shows.
   spectrum along the strokes as a brightness gate, `Audio Break` lets the
   bass shove the strokes off the geometry. The `Waveform` path draws the
   spectrum itself.
+- **Preset**: sixteen factory looks, below.
+
+## Presets
+
+The **Preset** control at the bottom has sixteen looks. Eight are built round
+Engine B and the neon sign: Outrun Grid, Neon Sign, Ghost Echo, Shattered, Scan
+Damage, Laser Tunnel, Oscilloscope and Circuit Pulse. Eight are Engine A looks
+that reach the traces, break modes, colour modes and backgrounds those eight
+don't: Contour Map, Self Lit, Blueprint, Alpha Line, Smoke Drift, Sun Rays, Edge
+Matte and Tinted Print. Picking one sets everything except the edge detector,
+Phase and Mix.
+
+From v1.0.8 they're also in **Resolume's own preset menu**, the dropdown at the
+top of the effect's panel, with four more the Preset control doesn't have, one
+for each path no factory look uses:
+
+- **Hex Floor**: the hex lattice in Vice, on the beat.
+- **Lissajous**: the Lissajous figure in Laser.
+- **Skyline**: the city skyline over its mountains in Sunset Drive, on the bar.
+- **Starburst**: the spinning star in Ultraviolet, on the beat.
+
+There's nothing to install. The first time Arena or Avenue loads Outrun, it
+writes them into `Documents/Resolume Arena/Presets/Video Effects/SW Outrun/`
+before Resolume reads that folder, so they're there on the first launch.
+They're ordinary Resolume presets. They leave the edge detector, Phase, Mix,
+Opacity and the audio routing alone, because those belong to your artwork and
+your rig; tempo sync and speed are part of each look, as they are on the Preset
+control. Outrun only replaces a preset it wrote and you haven't changed: edit
+one and yours stays, and delete one and it stays gone. Delete the whole folder
+to get them all back. Set `STOATWORKS_ARENA_PRESETS=off` to stop it writing
+anything.
+
+## Smooth on Resolume's clock
+
+Resolume's clock isn't small. Arena 7.29 on macOS sends about 88,000 seconds a
+minute after it starts, because it counts from long before Arena did, and in
+**Beat** sync at 120 BPM that's 176,000 beats. Up to v1.0.7 Outrun handed that
+to the GPU as a single float, which at that size moves in steps of 1/64 of a
+cycle, so the grid lurched and the skyline's buildings snapped instead of
+sliding.
+
+From v1.0.8 the phase stays in double precision on the CPU and is wrapped at
+10,000 cycles before the GPU sees it. Every periodic part of the paths and
+break modes fits a whole number of times into 100, so those can't see a wrap.
+The hashed layouts (the Hex, Circuit and Skyline paths, and Scan's glitch
+slots) cut to a new arrangement once per wrap: every 22 hours at the default
+Speed in Beat sync at 128 BPM, every 39 minutes at full Speed.
+`outruntest --late` drives the plugin's own clock at 1 second, at Arena's
+measured time and at ten days, and checks the picture against one drawn with
+the phase pinned. The same check on v1.0.7's clock fails.
+
+## Smoother paths
+
+From v1.0.8:
+
+- **Lissajous** was drawn as 48 straight chords spaced evenly along the curve,
+  so the figure was a polygon: at the default Path Detail a chord sagged up to
+  11 pixels inside the curve at 1080p. It's 120 chords now, placed where the
+  curve needs them, and the worst sag at the default is 1.4 pixels.
+  `outruntest --curve` measures it across the whole Path Detail range. It
+  costs a little more: 0.77 ms a frame at 1080p on an Apple M4 Max,
+  where 1.0.7 took 0.62, and 2.8 ms with the Echo break mode, where it took
+  2.0. At the highest Path Detail settings, where the figure winds up to nine
+  times round, 120 chords still show corners.
+- **Skyline** drew its buildings' walls as a faint line one or two pixels wide,
+  a side effect of how the stroke width is measured. The walls are strokes
+  now, the same weight as the roofs, and the mountains sit behind the
+  buildings, tall enough to show above them.
+- **Chroma** edge detection now reads straight colour, like Luma. Resolume
+  hands an effect premultiplied pixels, so a soft alpha edge read as a
+  saturation ramp.
 
 <!-- downloads:start -->
 
@@ -127,6 +198,9 @@ The offline harness renders the plugin's own classes, headless:
     ./build/outruntest --paths /tmp/paths.png          # every path, checked distinct
     ./build/outruntest --breaks /tmp/breaks.png        # every break mode, likewise
     ./build/outruntest --palettes                      # GLSL palettes vs the C++ bake
+    ./build/outruntest --late                          # smooth on Resolume's big clock
+    ./build/outruntest --curve                         # the Lissajous chords stay on the curve
+    ./build/outruntest --bench                         # a frame's cost, 720p to 4K
     python3 tools/sweep.py                             # no control is silently dead
     tools/verify.sh                                    # all of it
 

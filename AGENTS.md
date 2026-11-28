@@ -85,12 +85,42 @@ puts a coherent ghost line parallel to every tube. Outrun runs three pairs at
 1.55× for exactly this reason — do not "optimise" it back down without
 looking at a long straight stroke at high Glow Size.
 
-**Height discontinuities are the building sides.** The skyline's roofline
-jumps at every building edge; the derivative spike there makes `dPx ≈ 0` and
-draws a vertical stroke the full height of the jump. That is not an artefact
-— it is the only reason the buildings have sides — and the same mechanism
-puts a bright seam anywhere else a path function is discontinuous. Make a
-path discontinuous on purpose or not at all.
+**A discontinuity in a path draws a seam.** Width comes from `|d|/|∇d|`, so
+anywhere `d` jumps the derivative spikes, `dPx ≈ 0`, and a bright line appears
+the full length of the jump. Up to 1.0.7 that seam was the only thing drawing
+the skyline's building walls, as a faint line a pixel or two wide. From 1.0.8
+the front row's walls are measured as true distance from the neighbouring
+buildings' hashed heights, so they are strokes like the roofs, and the
+mountains are hidden wherever a building stands (`mtnY < yC`). Make a path
+discontinuous on purpose or not at all.
+
+The same width estimate has a fault that is not fixed: `d` is an absolute
+distance, so its gradient folds to zero on the centreline, and a dead-straight
+stroke that lands exactly between two pixel rows (a skyline roof) gets a dark
+line down its middle. The user guide names it under "If it looks wrong".
+
+**Lissajous is chords the CPU places, and the web demo has to fit them.**
+`SolveLissajous` (Paths.cpp) starts from 16 even chords and keeps splitting
+the chord with the worst sag at its worst probe until there are 120, then
+gives each run of 8 a bounding circle so the shader can skip runs that can't
+be nearest. The shader reads them as `Curve[121]` and `CurveGroups[15]`
+uniforms; 136 vectors is inside WebGL2's guaranteed 224, which is why it's
+not more. `web/public/app.js` carries a line-for-line copy of the solver.
+Newton refinement onto the true curve was tried and drew spurs where passes
+cross close; curvature-weighted spacing was tried and left 80-pixel sags at
+hairpins. `outruntest --curve` is what caught both.
+
+**Keep the phase in double and wrap it before the GPU.** Arena 7.29's clock
+on macOS is about 90,000 s a minute after launch. The phase is wrapped at
+10,000 cycles; the Lissajous turn is wrapped at 4 cycles on the CPU. A float
+phase at that size steps in 1/64ths, and `outruntest --late` fails on it.
+
+**Arena's monitor snapshot ignores alpha.** `GET /composition/monitors/1/
+snapshot.jpg` showed a picture at 30% layer opacity and at 100% with the same
+mean. So a preset over a transparent background (Alpha Line) shows its
+un-premultiplied colour there, faint glow as white. That was misread once as
+the plugin writing rgb above alpha; it isn't a plugin bug. The white-hot core
+does write rgb up to 1.8× alpha, on purpose: the glow is additive light.
 
 **`ScopedFBOBinding` does not restore the viewport** (SDK b1afaf9). The host
 viewport is captured at the top of `Render()` and restored before the
@@ -155,7 +185,9 @@ can act. Add a parameter, add its context, or the sweep fails honestly.
                              switched by the Engine uniform.
     source/Controls.{h,cpp}  0..1 host parameters to physical units; the enums.
     source/Palette.{h,cpp}   16 palettes as gradient stops; bakes the table.
-    source/Paths.{h,cpp}     the Path enum and names. The maths is in GLSL.
+    source/Paths.{h,cpp}     the Path enum and names, and SolveLissajous,
+                             the chord layout the shader reads as uniforms.
+                             The rest of the path maths is in GLSL.
     source/Presets.h         16 factory presets, plain data, host-agnostic:
                              8 curated around Engine B and the neon sign, then
                              an Engine A bank covering the traces, break modes,
@@ -163,8 +195,12 @@ can act. Add a parameter, add its context, or the sweep fails honestly.
     source/PassBuffer.*      FFGLFBO with tinsel's leak fix, three samplings.
     source/PluginEntry.cpp   the registration. See traps.
     source/Diag.*            a log file, for the shader that will not compile.
+    source/ArenaPresets.*    writes presets/arena/ into Resolume's Presets
+                             folder on first load. Vendored: see below.
+    presets/                 Resolume's own preset menu. See below.
     tools/outruntest/        the offline harness (drives the real classes).
     tools/sweep.py           no control is silently dead, both engines.
+    tools/arena_presets_table.py  presets/arena.json from Presets.h.
     tools/verify.sh          all of it.
 
 Pass chain: copy → edge → stabilise → **stroke** → glow×6 → composite (the
@@ -175,6 +211,28 @@ mid-show engine switch never allocates mid-chain. The stabilise buffer's
 `.gba` carries (x·mask, y·mask, mask), so the artwork centroid is one
 `textureLod` off the top of its mip chain. `historyValid` resets when the
 engine changes, or A would blend against a mask B left to rot.
+
+## Arena presets
+
+Resolume's own preset menu, separate from the Preset control and added in
+1.0.8. `presets/arena.json` is generated from `source/Presets.h` by
+`tools/arena_presets_table.py`, so the sixteen factory rows are the same in
+both places and each Arena preset also sets the plugin's Preset choice to its
+name. Four more, one per path no factory row uses (Hex, Lissajous, Skyline,
+Star), live in `presets/arena-extra.json`; a control an extra doesn't name is
+written at its default. The XML under `presets/arena/` is built from both by
+the stoatworks-backend `resolume-presets` kit (`arena_presets.py build .`),
+compiled in by `cmake/ArenaPresets.cmake`, and written into Resolume's Presets
+folder by `source/ArenaPresets.cpp` from the constructor. Those two files are
+vendored from the kit: change them there and `sync.sh`, never here.
+
+Presets leave alone what Presets.h leaves alone (the edge detector, Phase,
+Mix), plus Arena's Opacity and the Audio routing. Sync and Speed are part of a
+look, as on the Preset control. After changing either JSON file:
+`tools/arena_presets_table.py`, then `arena_presets.py build .`; `verify.sh`
+checks both are current (set `ARENA_PRESETS_KIT` to the kit's path). In a
+running Arena, `arena_presets.py check .` proves every preset is listed and
+recalls exactly.
 
 ## Notes
 
