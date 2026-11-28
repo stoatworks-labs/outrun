@@ -158,15 +158,15 @@ From v1.0.8:
 
 ## Download
 
-**[v1.0.7](https://github.com/stoatworks-labs/outrun/releases/tag/v1.0.7)** — prebuilt for macOS and Windows. Pick your platform:
+**[v1.0.8](https://github.com/stoatworks-labs/outrun/releases/tag/v1.0.8)** — prebuilt for macOS and Windows. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`outrun-1.0.7-macos-universal.dmg`](https://github.com/stoatworks-labs/outrun/releases/download/v1.0.7/outrun-1.0.7-macos-universal.dmg) | 240 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`outrun-macos-universal.zip`](https://github.com/stoatworks-labs/outrun/releases/latest/download/outrun-macos-universal.zip) | 203 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`outrun-1.0.8-macos-universal.dmg`](https://github.com/stoatworks-labs/outrun/releases/download/v1.0.8/outrun-1.0.8-macos-universal.dmg) | 298 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`outrun-macos-universal.zip`](https://github.com/stoatworks-labs/outrun/releases/latest/download/outrun-macos-universal.zip) | 250 KB |
 
 </details>
 
@@ -175,8 +175,8 @@ From v1.0.8:
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`outrun-1.0.7-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/outrun/releases/download/v1.0.7/outrun-1.0.7-windows-x86_64-setup.exe) | 228 KB |
-| x64 · .zip archive | [`outrun-windows-x86_64.zip`](https://github.com/stoatworks-labs/outrun/releases/latest/download/outrun-windows-x86_64.zip) | 124 KB |
+| x64 · .exe installer | [`outrun-1.0.8-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/outrun/releases/download/v1.0.8/outrun-1.0.8-windows-x86_64-setup.exe) | 276 KB |
+| x64 · .zip archive | [`outrun-windows-x86_64.zip`](https://github.com/stoatworks-labs/outrun/releases/latest/download/outrun-windows-x86_64.zip) | 155 KB |
 
 </details>
 
