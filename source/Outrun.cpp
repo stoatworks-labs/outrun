@@ -1,5 +1,7 @@
 #include "Outrun.h"
 
+#include "ArenaPresets.h"
+
 #include "Diag.h"
 #include "Palette.h"
 
@@ -316,6 +318,7 @@ OutrunPlugin::OutrunPlugin()
 	FFGLLog::LogToHost( "Created Outrun effect" );
 
 	diag::init();
+	stoatworks::arena_presets::installBundled( &diag::info );
 }
 
 //---------------------------------------------------------------------------
@@ -892,8 +895,8 @@ void OutrunPlugin::setStrokeUniformsAndDraw( int width, int height, double phase
 	glUniform1fv( strokeShader.FindUniform( "Audio" ), kAudioBins, audioLevel.data() );
 
 	//The Lissajous curve is solved here, once per frame, and marched in the
-	//shader: 48 segment distances against uniform points beats 96 sines per
-	//pixel, and keeps the curve maths in one language.
+	//shader: segment distances against uniform points beat a sine pair per
+	//sample per pixel, and keep the curve maths in one language.
 	const bool engineB = static_cast< int >( std::lround( params[ PT_ENGINE ] ) )
 	                     == static_cast< int >( Engine::Paths );
 	if( engineB && static_cast< int >( std::lround( params[ PT_PATH ] ) ) == static_cast< int >( Path::Lissajous ) )
@@ -914,15 +917,11 @@ void OutrunPlugin::setStrokeUniformsAndDraw( int width, int height, double phase
 		//holds tens of thousands of radians.
 		const float turn = static_cast< float >( std::fmod( wrapPhase( phaseNow ), 4.0 ) ) * kTau * 0.25f;
 
-		for( int i = 0; i < kCurvePoints; ++i )
-		{
-			const float tau = static_cast< float >( i ) / static_cast< float >( kCurvePoints - 1 ) * kTau;
-			curveScratch[ static_cast< size_t >( i ) * 2 + 0 ] =
-				0.5f + 0.5f * scale * std::sin( a * tau + turn + kTau * 0.25f ) / aspect;
-			curveScratch[ static_cast< size_t >( i ) * 2 + 1 ] =
-				0.5f + 0.5f * scale * std::sin( b * tau );
-		}
-		glUniform2fv( strokeShader.FindUniform( "Curve" ), kCurvePoints, curveScratch.data() );
+		SolveLissajous( a, b, turn, scale, aspect, kCurveSegments, curveScratch.data(),
+		                kCurveGroupSize, curveGroupScratch.data() );
+		glUniform3fv( strokeShader.FindUniform( "Curve" ), kCurvePoints, curveScratch.data() );
+		glUniform4fv( strokeShader.FindUniform( "CurveGroups" ), kCurveGroups, curveGroupScratch.data() );
+		strokeShader.Set( "CurveSegments", kCurveSegments );
 	}
 
 	quad.Draw();

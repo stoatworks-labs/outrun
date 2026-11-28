@@ -1,0 +1,433 @@
+{
+  "SW Outrun": {
+    "uid": "OU01",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "kept"
+      },
+      {
+        "name": "Engine",
+        "type": "choice",
+        "options": [
+          "A: Trace",
+          "B: Paths"
+        ],
+        "default": "A: Trace",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Detect On",
+        "type": "kept"
+      },
+      {
+        "name": "Sensitivity",
+        "type": "kept"
+      },
+      {
+        "name": "Softness",
+        "type": "kept"
+      },
+      {
+        "name": "Detail",
+        "type": "kept"
+      },
+      {
+        "name": "Stability",
+        "type": "kept"
+      },
+      {
+        "name": "Trace",
+        "type": "choice",
+        "options": [
+          "Spiral",
+          "Angle",
+          "Linear",
+          "Radial"
+        ],
+        "default": "Angle",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Direction",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Path",
+        "type": "choice",
+        "options": [
+          "Grid",
+          "Lissajous",
+          "Hex",
+          "Circuit",
+          "Skyline",
+          "Rings",
+          "Star",
+          "Waveform"
+        ],
+        "default": "Grid",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0,
+          7.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Path Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Path Detail",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Horizon",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Width",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.3499999940395355
+      },
+      {
+        "name": "Core",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Break Mode",
+        "type": "choice",
+        "options": [
+          "None",
+          "Echo",
+          "Angular",
+          "Scan",
+          "Flow",
+          "Rays"
+        ],
+        "default": "None",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Break Amount",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Break Spread",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Break Hue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.15000000596046448
+      },
+      {
+        "name": "Colour Mode",
+        "type": "choice",
+        "options": [
+          "Palette",
+          "Clip",
+          "Clip x Palette"
+        ],
+        "default": "Palette",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Palette",
+        "type": "choice",
+        "options": [
+          "Colour 1",
+          "Colour 1 > 2",
+          "Miami",
+          "Outrun",
+          "Sunset Drive",
+          "Laser",
+          "Vice",
+          "Chrome",
+          "Ultraviolet",
+          "Neon Noir",
+          "Acid",
+          "Sodium",
+          "Cyberdeck",
+          "Hologram",
+          "Blood Neon",
+          "Mono"
+        ],
+        "default": "Miami",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0,
+          7.0,
+          8.0,
+          9.0,
+          10.0,
+          11.0,
+          12.0,
+          13.0,
+          14.0,
+          15.0
+        ],
+        "default_value": 2.0
+      },
+      {
+        "name": "Spread",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Colour 1",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Colour1_Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.20000000298023224
+      },
+      {
+        "name": "Colour1_Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.800000011920929
+      },
+      {
+        "name": "Colour 2",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.10000000149011612
+      },
+      {
+        "name": "Colour2_Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.8999999761581421
+      },
+      {
+        "name": "Colour2_Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Saturation",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6669999957084656
+      },
+      {
+        "name": "Brightness",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Sync",
+        "type": "choice",
+        "options": [
+          "Free",
+          "Beat",
+          "Bar",
+          "Manual"
+        ],
+        "default": "Free",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Speed",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25
+      },
+      {
+        "name": "Phase",
+        "type": "kept"
+      },
+      {
+        "name": "Audio",
+        "type": "kept"
+      },
+      {
+        "name": "Audio Level",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Audio Break",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Glow",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.550000011920929
+      },
+      {
+        "name": "Glow Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Background",
+        "type": "choice",
+        "options": [
+          "Black",
+          "Source",
+          "Dimmed Source",
+          "Transparent",
+          "Edges"
+        ],
+        "default": "Black",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Dim",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25
+      },
+      {
+        "name": "Mix",
+        "type": "kept"
+      },
+      {
+        "name": "Preset",
+        "type": "choice",
+        "options": [
+          "Custom",
+          "Outrun Grid",
+          "Neon Sign",
+          "Ghost Echo",
+          "Shattered",
+          "Scan Damage",
+          "Laser Tunnel",
+          "Oscilloscope",
+          "Circuit Pulse",
+          "Contour Map",
+          "Self Lit",
+          "Blueprint",
+          "Alpha Line",
+          "Smoke Drift",
+          "Sun Rays",
+          "Edge Matte",
+          "Tinted Print"
+        ],
+        "default": "Custom",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0,
+          7.0,
+          8.0,
+          9.0,
+          10.0,
+          11.0,
+          12.0,
+          13.0,
+          14.0,
+          15.0,
+          16.0
+        ],
+        "default_value": 0.0
+      }
+    ]
+  }
+}

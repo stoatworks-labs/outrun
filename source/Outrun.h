@@ -229,8 +229,10 @@ private:
 	double audioClock = -1.0;
 
 	/// Scratch for the Lissajous curve upload, kept as a member so a frame
-	/// does not allocate. x,y interleaved, kCurvePoints of each.
-	std::array< float, kCurvePoints * 2 > curveScratch = {};
+	/// does not allocate. x, y and curve parameter interleaved, kCurvePoints
+	/// of each; see SolveLissajous.
+	std::array< float, kCurvePoints * 3 > curveScratch = {};
+	std::array< float, kCurveGroups * 4 > curveGroupScratch = {};
 
 	/// Set when the history buffers hold nothing worth blending against --
 	/// the first frame, and any frame after a resize. Without it the first

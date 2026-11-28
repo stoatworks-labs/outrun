@@ -1,0 +1,16 @@
+{
+  "SW Outrun": [
+    { "name": "Hex Floor",
+      "params": { "Engine": "B: Paths", "Path": "Hex", "Palette": "Vice", "Sync": "Beat", "Speed": 0.25,
+                  "Width": 0.4, "Core": 0.25, "Glow": 0.55, "Glow Size": 0.4 } },
+    { "name": "Lissajous",
+      "params": { "Engine": "B: Paths", "Path": "Lissajous", "Palette": "Laser", "Speed": 0.3,
+                  "Width": 0.4, "Core": 0.3, "Glow": 0.6, "Glow Size": 0.45 } },
+    { "name": "Skyline",
+      "params": { "Engine": "B: Paths", "Path": "Skyline", "Palette": "Sunset Drive", "Sync": "Bar", "Speed": 0.25,
+                  "Width": 0.4, "Core": 0.3, "Glow": 0.55, "Glow Size": 0.45 } },
+    { "name": "Starburst",
+      "params": { "Engine": "B: Paths", "Path": "Star", "Path Size": 0.7, "Palette": "Ultraviolet", "Sync": "Beat",
+                  "Speed": 0.25, "Width": 0.45, "Core": 0.3, "Glow": 0.6, "Glow Size": 0.45 } }
+  ]
+}

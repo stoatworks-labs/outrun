@@ -200,6 +200,29 @@ if "$BUILD/outruntest" --late-raw >/dev/null 2>&1; then
 	fail "--late-raw passed: the late-clock check can no longer see an unwrapped phase"
 fi
 echo "ok   --late-raw fails, as it must"
+# The Lissajous chords: within 2.5 px of the curve at 1080p up to the default
+# Path Detail, and the circles that let the shader skip them hold them.
+# --curve-even measures 1.0.7's 48 even chords and must fail.
+"$BUILD/outruntest" --curve | tail -1
+if "$BUILD/outruntest" --curve-even >/dev/null 2>&1; then
+	fail "--curve-even passed: the chord check can no longer see a polygon"
+fi
+echo "ok   --curve-even fails, as it must"
+
+#---------------------------------------------------------------------------
+step "Arena presets"
+#---------------------------------------------------------------------------
+# presets/arena.json is generated from source/Presets.h, and the XML CMake
+# compiles in is built from it by stoatworks-backend/resolume-presets. Both
+# must be current. The kit lives outside this repo, so a machine without the
+# backend checkout skips that half.
+python3 tools/arena_presets_table.py --check || fail "presets/arena.json is stale"
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [[ -f "$KIT" ]]; then
+	python3 "$KIT" build . --check | tail -1 || fail "the preset XML is stale"
+else
+	echo "   skipped the XML: no preset kit at $KIT (set ARENA_PRESETS_KIT)"
+fi
 
 #---------------------------------------------------------------------------
 step "Dead controls"

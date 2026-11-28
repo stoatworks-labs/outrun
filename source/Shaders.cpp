@@ -232,7 +232,9 @@ uniform float Phase;              //cycles; the only clock this shader sees
 uniform float Audio[ 64 ];        //smoothed spectrum, low frequencies first
 uniform float AudioLevel;         //0 ignores the spectrum entirely
 
-uniform vec2 Curve[ 49 ];         //CPU-solved samples of the marched Lissajous
+uniform vec3 Curve[ 121 ];        //CPU-solved samples of the marched Lissajous;
+uniform int CurveSegments;        //  the first CurveSegments + 1 of them are live
+uniform vec4 CurveGroups[ 15 ];   //  and a bounding circle per 8 chords
 
 in vec2 uv;
 out vec4 fragColor;
@@ -422,23 +424,50 @@ vec2 pathGrid( vec2 at )
 	return vec2( d, t );
 }
 
-vec2 pathLissajous( vec2 at )
+void lissajousGroup( vec2 at, int g, inout float d, inout float t )
 {
-	//The one path with no closed form: distance to 48 CPU-solved segments.
-	float d = 1e6;
-	float t = 0.0;
-	for( int k = 0; k < 48; ++k )
+	int k1 = min( g * 8 + 8, CurveSegments );
+	for( int k = g * 8; k < k1; ++k )
 	{
-		vec2 pa = at - Curve[ k ];
-		vec2 ba = Curve[ k + 1 ] - Curve[ k ];
+		vec2 pa = at - Curve[ k ].xy;
+		vec2 ba = Curve[ k + 1 ].xy - Curve[ k ].xy;
 		float h = clamp( dot( pa, ba ) / max( dot( ba, ba ), 1e-9 ), 0.0, 1.0 );
 		float dk = length( pa - ba * h );
 		if( dk < d )
 		{
 			d = dk;
-			t = ( float( k ) + h ) / 48.0;
+			t = mix( Curve[ k ].z, Curve[ k + 1 ].z, h );
 		}
 	}
+}
+
+vec2 pathLissajous( vec2 at )
+{
+	//The one path with no closed form: distance to the CPU-solved chords
+	//(SolveLissajous in Paths.h), with the curve parameter in z for the
+	//palette. Nearest chord, exactly -- refining onto the curve itself picks a
+	//different pass of it from one pixel to the next where passes run close,
+	//and the width normalisation turns every such jump into a bright spur.
+	//
+	//Each run of 8 chords has a bounding circle, so a pixel measures only the
+	//runs that could hold something nearer than what it already has: the
+	//nearest run first, then any other whose circle comes closer than that.
+	//Up to 1.0.7 every pixel measured all 48 chords of a polygon; this
+	//measures a handful of 120 placed where the curve needs them.
+	int groups = ( CurveSegments + 7 ) / 8;
+	int first = 0;
+	float nearest = 1e6;
+	for( int g = 0; g < groups; ++g )
+	{
+		float gd = length( at - CurveGroups[ g ].xy ) - CurveGroups[ g ].z;
+		if( gd < nearest ) { nearest = gd; first = g; }
+	}
+	float d = 1e6;
+	float t = 0.0;
+	lissajousGroup( at, first, d, t );
+	for( int g = 0; g < groups; ++g )
+		if( g != first && length( at - CurveGroups[ g ].xy ) - CurveGroups[ g ].z < d )
+			lissajousGroup( at, g, d, t );
 	return vec2( d, t );
 }
 
@@ -516,23 +545,46 @@ vec2 pathSkyline( vec2 at )
 	float xm = at.x * Aspect * n * 0.35 + Phase * 0.15;
 	float ridge = abs( valueNoise( xm ) * 2.0 - 1.0 ) * 0.5
 	            + abs( valueNoise( xm * 2.3 + 37.0 ) * 2.0 - 1.0 ) * 0.15;
-	float mtnY = Horizon + ridge * 0.45 * PathScale;
+	//Tall enough to rise behind the front layer, whose roofs reach 0.4: the
+	//buildings hide what is behind them, and until 1.0.8, when the ridge
+	//topped out at 0.29 and crossed every building, there was nothing left.
+	float mtnY = Horizon + ( 0.06 + ridge * 0.6 ) * PathScale;
 	float d = abs( at.y - mtnY );
 	float t = 0.75;
 
-	//The front layer: a hashed roofline on faster parallax. The height jumps
-	//at each building edge, and the derivative spike the stroke pass sees
-	//there is what draws the building's *side* -- the vertical glow at every
-	//discontinuity is the feature, not an artefact.
+	//The front layer: a hashed roofline on faster parallax, as one outline --
+	//each roof, and the wall down (or up) to the next one. The walls used to
+	//be left to the stroke pass's width normalisation, which sees a jump in
+	//the distance as a spike in its gradient and so drew something at every
+	//roof edge: but a spike one 2x2 quad wide, faint and stepped, never the
+	//stroke. They are measured here now, in screen heights like the roofs.
 	float xr = at.x * Aspect * n + Phase * 0.5;
 	float c = floor( xr );
-	float hgt = Hash01( uint( int( c ) + 4096 ) );
-	float roofY = Horizon + ( 0.05 + hgt * 0.35 ) * PathScale;
-	float dR = abs( at.y - roofY );
+	float f = xr - c;
+	float hL = Hash01( uint( int( c ) + 4095 ) );
+	float hC = Hash01( uint( int( c ) + 4096 ) );
+	float hR = Hash01( uint( int( c ) + 4097 ) );
+	float yL = Horizon + ( 0.05 + hL * 0.35 ) * PathScale;
+	float yC = Horizon + ( 0.05 + hC * 0.35 ) * PathScale;
+	float yR = Horizon + ( 0.05 + hR * 0.35 ) * PathScale;
+	float dR = abs( at.y - yC );
+	float tR = 0.25 + hC * 0.3;
+	//A wall takes the taller building's colour from either side of it, so it
+	//does not change colour down its middle.
+	float dyL = at.y - clamp( at.y, min( yL, yC ), max( yL, yC ) );
+	float dWL = length( vec2( f / n, dyL ) );
+	if( dWL < dR ) { dR = dWL; tR = 0.25 + max( hL, hC ) * 0.3; }
+	float dyR = at.y - clamp( at.y, min( yC, yR ), max( yC, yR ) );
+	float dWR = length( vec2( ( 1.0 - f ) / n, dyR ) );
+	if( dWR < dR ) { dR = dWR; tR = 0.25 + max( hC, hR ) * 0.3; }
+
+	//The mountains go behind the buildings: none of the ridge inside one.
+	if( mtnY < yC )
+		d = 1e6;
 	if( dR < d )
 	{
 		d = dR;
-		t = 0.25 + hgt * 0.3;
+		t = tR;
 	}
 	return vec2( d, t );
 }

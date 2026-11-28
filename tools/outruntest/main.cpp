@@ -669,22 +669,93 @@ void driveClock( OutrunPlugin& plugin, double seconds )
 }
 
 //---------------------------------------------------------------------------
-// --late: the phase on Resolume's clock.
+// --curve: the Lissajous path is drawn as chords, and a chord sags inside the
+// curve. Up to 1.0.7 there were 48 of them, evenly spaced in the curve's
+// parameter, and the figure was a polygon. This measures the worst sag, in
+// pixels of a 1080p output, through SolveLissajous -- what the plugin uploads
+// -- across the whole Path Detail range and a few turns of the figure. Up to
+// the default Path Detail, 0.4, it must stay within 2.5 px. Above that, where
+// the figure winds up to nine times round and 120 chords cannot keep up, it
+// must be a third of 1.0.7's or better.
 //
-// Arena 7.29 on macOS sends about 88,000 seconds a minute after it starts.
-// In Beat sync that is ~176,000 cycles, where a float steps in 1/64 of a
-// cycle; 1.0.7 sent the shaders exactly that float. This drives the plugin's
-// real clock path (SetTime, SetBeatInfo, ProcessOpenGL) at 1 s, at Arena's
-// clock and at ten days, in Beat and Bar sync, and checks three things:
-//
-//   1. the plugin's own double phase is the one the bar recovery should give;
-//   2. the float the stroke shader gets is that phase, wrapped, to within
-//      1/1024 of a cycle;
-//   3. the frame drawn on the big clock is the frame drawn with the phase
-//      pinned to the same small value, on the Grid and the hashed Skyline.
-//
-// `--late-raw` hands the shaders the unwrapped phase, as 1.0.7 did, and must
-// fail -- the proof that the check can see the bug at all.
+// `--curve-even` measures 1.0.7's 48 even chords instead, and must fail.
+//---------------------------------------------------------------------------
+constexpr double kCurveSagLimit = 2.5;//pixels at 1080p, Path Detail <= 0.4
+
+double worstSag( float a, float b, float turn, float scale, double aspect, bool even )
+{
+	constexpr double kTwoPi = 6.283185307179586;
+	constexpr double heightPx = 1080.0;
+	std::vector< float > xyt( static_cast< size_t >( kCurvePoints ) * 3 );
+	std::vector< float > groups( static_cast< size_t >( kCurveGroups ) * 4 );
+	const int segments = even ? 48 : kCurveSegments;
+	if( even )
+		for( int i = 0; i <= segments; ++i )
+		{
+			const double tau = kTwoPi * i / segments;
+			xyt[ i * 3 + 0 ] = static_cast< float >( 0.5 + 0.5 * scale * std::cos( a * tau + turn ) / aspect );
+			xyt[ i * 3 + 1 ] = static_cast< float >( 0.5 + 0.5 * scale * std::sin( b * tau ) );
+			xyt[ i * 3 + 2 ] = static_cast< float >( tau / kTwoPi );
+		}
+	else
+		SolveLissajous( a, b, turn, scale, static_cast< float >( aspect ), segments, xyt.data(),
+		                kCurveGroupSize, groups.data() );
+	double worst = 0.0;
+	for( int j = 0; j < segments; ++j )
+	{
+		//In screen heights: x times the aspect.
+		const double ax = xyt[ j * 3 ] * aspect, ay = xyt[ j * 3 + 1 ];
+		const double bx = xyt[ j * 3 + 3 ] * aspect, by = xyt[ j * 3 + 4 ];
+		const double t0 = xyt[ j * 3 + 2 ] * kTwoPi, t1 = xyt[ j * 3 + 5 ] * kTwoPi;
+		const double vx = bx - ax, vy = by - ay, vv = std::max( vx * vx + vy * vy, 1e-18 );
+		for( int k = 1; k < 64; ++k )
+		{
+			const double tau = t0 + ( t1 - t0 ) * k / 64.0;
+			const double px = 0.5 * aspect + 0.5 * scale * std::cos( a * tau + turn );
+			const double py = 0.5 + 0.5 * scale * std::sin( b * tau );
+			const double h = std::clamp( ( ( px - ax ) * vx + ( py - ay ) * vy ) / vv, 0.0, 1.0 );
+			const double dx = px - ax - vx * h, dy = py - ay - vy * h;
+			worst = std::max( worst, std::sqrt( dx * dx + dy * dy ) * heightPx );
+		}
+		//And the circles hold their chords, or the shader skips the nearest.
+		if( !even )
+		{
+			const int g = j / kCurveGroupSize;
+			for( const int e : { j, j + 1 } )
+				if( std::hypot( xyt[ e * 3 ] - groups[ g * 4 ], xyt[ e * 3 + 1 ] - groups[ g * 4 + 1 ] )
+				    > groups[ g * 4 + 2 ] )
+					return 1e9;
+		}
+	}
+	return worst;
+}
+
+int runCurveCheck( bool even )
+{
+	constexpr double aspect = 16.0 / 9.0;
+	const float scale = PathScaleFromParam( 0.5f );
+	bool ok = true;
+	for( int step = 0; step <= 10; ++step )
+	{
+		const float detail = PathDetailFromParam( static_cast< float >( step ) / 10.0f );
+		const float a = detail * 0.5f + 1.0f, b = detail * 0.35f + 2.0f;
+		double worst = 0.0, old = 0.0;
+		for( const float turn : { 0.0f, 1.3f, 2.9f, 4.4f } )
+		{
+			worst = std::max( worst, worstSag( a, b, turn, scale, aspect, even ) );
+			old   = std::max( old, worstSag( a, b, turn, scale, aspect, true ) );
+		}
+		const double limit = step <= 4 ? kCurveSagLimit : old / 3.0;
+		const bool pass = worst <= limit;
+		ok = ok && pass;
+		std::printf( "%s Path Detail %.1f: worst sag %6.2f px, limit %5.2f (1.0.7: %6.2f)\n",
+		             pass ? "ok  " : "FAIL", step / 10.0, worst, limit, old );
+	}
+	std::printf( "%s Lissajous chords%s stay on the curve\n", ok ? "ok  " : "FAIL",
+	             even ? " (1.0.7's 48 even)" : "" );
+	return ok ? 0 : 1;
+}
+
 //---------------------------------------------------------------------------
 constexpr double kLateWrap = 10000.0;
 
@@ -1162,6 +1233,8 @@ int main( int argc, char** argv )
 	bool wantClock   = false;
 	bool wantLate    = false;
 	bool wantLateRaw = false;
+	bool wantCurve     = false;
+	bool wantCurveEven = false;
 	bool wantPalettes = false;
 	bool wantPipe    = false;
 	bool havePhase   = false;
@@ -1188,6 +1261,8 @@ int main( int argc, char** argv )
 				"  --clock               self-test the host clock unit calibration\n"
 				"  --late                the phase on Resolume's clock: 1 s, Arena's, ten days\n"
 				"  --late-raw            the same with the unwrapped phase; must fail\n"
+				"  --curve               the Lissajous chords stay on the curve (see runCurveCheck)\n"
+				"  --curve-even          the same with 1.0.7's 48 even chords; must fail\n"
 				"  --fps N               synthetic frame rate driving the animation (default 60)\n"
 				"  --phase F             pin the driven phase (the Phase slider stays live)\n"
 				"  --noise F             per-frame noise on the card, 0..1. What Stability is for.\n"
@@ -1260,6 +1335,10 @@ int main( int argc, char** argv )
 			wantLate = true;
 		else if( argument == "--late-raw" )
 			wantLate = wantLateRaw = true;
+		else if( argument == "--curve" )
+			wantCurve = true;
+		else if( argument == "--curve-even" )
+			wantCurve = wantCurveEven = true;
 		else if( argument == "--palettes" )
 			wantPalettes = true;
 		else if( argument == "--pipe" )
@@ -1313,6 +1392,10 @@ int main( int argc, char** argv )
 	//creating a GL context fails.
 	if( !paletteImagePath.empty() )
 		return writePalettes( paletteImagePath );
+
+	//CPU only: no context.
+	if( wantCurve )
+		return runCurveCheck( wantCurveEven );
 
 	CGLContextObj context = createContext();
 	if( context == nullptr )

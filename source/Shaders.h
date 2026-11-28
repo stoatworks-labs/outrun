@@ -60,7 +60,14 @@ std::string PaletteProbeShaderSource();
 /// `Audio[]` uniform. The two must agree, and the shader's is a literal.
 constexpr int kAudioBins = 64;
 
-/// Sample points uploaded for the marched Lissajous curve: 48 segments.
-constexpr int kCurvePoints = 49;
+/// Sample points uploaded for the marched Lissajous curve: 120 chords, and a
+/// bounding circle for each run of 8 of them. The shader's `Curve[]` and
+/// `CurveGroups[]` are literals and must agree. Not more because the web demo
+/// shares the shader, and WebGL 2 promises only 224 fragment uniform vectors:
+/// these take 136 and Audio 64.
+constexpr int kCurveSegments = 120;
+constexpr int kCurvePoints = kCurveSegments + 1;
+constexpr int kCurveGroupSize = 8;
+constexpr int kCurveGroups = ( kCurveSegments + kCurveGroupSize - 1 ) / kCurveGroupSize;
 
 } // namespace outrun

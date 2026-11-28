@@ -353,7 +353,59 @@ let phase = 0;
 let last = -1;
 let historyValid = false;
 let stableCurrent = 0;
-const curve = new Float32Array(49 * 2);
+const CURVE_SEGMENTS = 120; // kCurveSegments in source/Shaders.h
+const CURVE_GROUP = 8; // kCurveGroupSize
+const curve = new Float32Array((CURVE_SEGMENTS + 1) * 3);
+const curveGroups = new Float32Array(Math.ceil(CURVE_SEGMENTS / CURVE_GROUP) * 4);
+
+// SolveLissajous in source/Paths.cpp: start from 16 even chords, keep
+// splitting whichever sags furthest from the curve at its worst point, then a
+// bounding circle per run of CURVE_GROUP chords for the shader to skip by.
+function solveLissajous(a, b, turn, scale, aspect, segments, out, groupSize, groups) {
+	const TAU = Math.PI * 2;
+	const probes = 16;
+	const r = 0.5 * scale;
+	const px = (t) => r * Math.cos(a * t + turn);
+	const py = (t) => r * Math.sin(b * t);
+	const measure = (t0, t1) => {
+		const c = { t0, t1, sag: 0, split: 0.5 * (t0 + t1) };
+		const ax = px(t0), ay = py(t0), vx = px(t1) - ax, vy = py(t1) - ay;
+		const vv = Math.max(vx * vx + vy * vy, 1e-18);
+		for (let k = 1; k <= probes; ++k) {
+			const t = t0 + ((t1 - t0) * k) / (probes + 1);
+			const x = px(t), y = py(t);
+			const h = Math.min(Math.max(((x - ax) * vx + (y - ay) * vy) / vv, 0), 1);
+			const dx = x - ax - vx * h, dy = y - ay - vy * h, d = dx * dx + dy * dy;
+			if (d > c.sag) { c.sag = d; c.split = t; }
+		}
+		return c;
+	};
+	const start = Math.min(16, segments);
+	const chords = [];
+	for (let i = 0; i < start; ++i) chords.push(measure((TAU * i) / start, (TAU * (i + 1)) / start));
+	while (chords.length < segments) {
+		let worst = 0;
+		for (let i = 1; i < chords.length; ++i) if (chords[i].sag > chords[worst].sag) worst = i;
+		const c = chords[worst];
+		chords.splice(worst, 1, measure(c.t0, c.split), measure(c.split, c.t1));
+	}
+	const count = chords.length;
+	for (let j = 0; j <= count; ++j) {
+		const t = j === count ? TAU : chords[j].t0;
+		out[j * 3] = 0.5 + px(t) / aspect;
+		out[j * 3 + 1] = 0.5 + py(t);
+		out[j * 3 + 2] = t / TAU;
+	}
+	for (let g = 0; g * groupSize < count; ++g) {
+		const j0 = g * groupSize, j1 = Math.min(j0 + groupSize, count);
+		let cx = 0, cy = 0;
+		for (let j = j0; j <= j1; ++j) { cx += out[j * 3]; cy += out[j * 3 + 1]; }
+		cx /= j1 - j0 + 1; cy /= j1 - j0 + 1;
+		let rr = 0;
+		for (let j = j0; j <= j1; ++j) rr = Math.max(rr, Math.hypot(out[j * 3] - cx, out[j * 3 + 1] - cy));
+		groups[g * 4] = cx; groups[g * 4 + 1] = cy; groups[g * 4 + 2] = rr * 1.0001 + 1e-6; groups[g * 4 + 3] = 0;
+	}
+}
 
 function draw(nowMs) {
 	requestAnimationFrame(draw);
@@ -483,12 +535,10 @@ function draw(nowMs) {
 		const a = detail * 0.5 + 1.0;
 		const b = detail * 0.35 + 2.0;
 		const aspect = w / h;
-		for (let i = 0; i < 49; ++i) {
-			const tau = (i / 48) * Math.PI * 2;
-			curve[i * 2] = 0.5 + 0.5 * scale * Math.sin(a * tau + phase * Math.PI * 0.5 + Math.PI / 2) / aspect;
-			curve[i * 2 + 1] = 0.5 + 0.5 * scale * Math.sin(b * tau);
-		}
-		gl.uniform2fv(uniform(p, 'Curve[0]'), curve);
+		solveLissajous(a, b, (phase % 4) * Math.PI * 0.5, scale, aspect, CURVE_SEGMENTS, curve, CURVE_GROUP, curveGroups);
+		gl.uniform3fv(uniform(p, 'Curve[0]'), curve);
+		gl.uniform4fv(uniform(p, 'CurveGroups[0]'), curveGroups);
+		gl.uniform1i(uniform(p, 'CurveSegments'), CURVE_SEGMENTS);
 	}
 	gl.drawArrays(gl.TRIANGLES, 0, 3);
 	gl.bindTexture(gl.TEXTURE_2D, targets.stroke.tex);
