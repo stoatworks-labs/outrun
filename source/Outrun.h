@@ -91,6 +91,13 @@ public:
 	/// look dead to a sweep.
 	void SetPhaseOverride( float phase );
 
+	/// `outruntest --late`: hand the shaders the phase unwrapped, as 1.0.7
+	/// did, so the check can prove it fails on that.
+	void SetRawPhaseForTest( bool raw );
+	/// The phase of the last frame drawn, and the float its shader was given.
+	double PhaseForTest() const;
+	float ShaderPhaseForTest() const;
+
 private:
 	/// The ParamId each presets::Param drives, in presets::Param order. The
 	/// preset table stays host-agnostic; this is the FFGL binding of it.
@@ -143,7 +150,7 @@ private:
 	/// The tail of the stroke pass: every variant-independent uniform, the
 	/// Lissajous curve upload, and the draw itself. Split out so the effect
 	/// build can call it while its extra texture bindings are still in scope.
-	void setStrokeUniformsAndDraw( int width, int height, float phaseNow, float breakEffective );
+	void setStrokeUniformsAndDraw( int width, int height, double phaseNow, float breakEffective );
 
 	/// Advance and return the phase, in cycles, for this frame. Free mode
 	/// integrates the rate (moving Speed must not rescale the history); Beat
@@ -152,7 +159,10 @@ private:
 	/// Decide what unit the host's clock is in, and advance `hostSeconds`.
 	void UpdateClock();
 
-	float AdvancePhase();
+	double AdvancePhase();
+
+	/// The phase as the shaders get it: reduced in double, then a float.
+	float ShaderPhase( double cycles ) const;
 
 	void UpdateAudio();
 
@@ -205,6 +215,10 @@ private:
 
 	bool phasePinned  = false;
 	float pinnedPhase = 0.0f;
+
+	double lastPhase       = 0.0; ///< the phase of the last frame, unwrapped
+	float lastShaderPhase  = 0.0f;///< what the stroke shader was given for it
+	bool rawPhaseForTest   = false;
 
 	//---------------------------------------------------------------------
 	// Audio. The host writes one spectrum bin per element of PT_AUDIO;

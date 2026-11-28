@@ -57,6 +57,33 @@ constexpr double kMaxFrameDelta = 0.25;
 /// Frames that must agree before the host's clock unit is settled.
 constexpr int kClockVotes = 4;
 
+/// Cycles the phase is reduced by, in double, before any float sees it.
+///
+/// Resolume's clock is not small: Arena 7.29 on macOS sends about 88,000
+/// seconds a minute after it starts, because it counts from long before
+/// Arena did. Beat sync turns that into about 176,000 beats, where a float
+/// steps in 1/64 of a cycle -- the grid lurched instead of scrolling, the
+/// skyline's buildings snapped to a coarse grid, and sin() of the phase in
+/// radians lost its fraction entirely. So the phase stays in double here and
+/// the shaders get only what is left over after whole wraps.
+///
+/// Every periodic term in the stroke shader repeats a whole number of times
+/// in 100 cycles (rates 0.15, 0.25, 0.29, 0.4, 0.5, 1, 2 and 8), so a wrap at
+/// a multiple of 100 can't be seen by any of them. The hashed and lattice
+/// ones -- Hex, Circuit, Skyline and the Scan break's time slots -- cut to
+/// another stretch of the same pattern once per wrap. At 10,000 that is once
+/// every 22 hours at the default Speed in Beat sync at 128 BPM, and every 39
+/// minutes at its maximum of two cycles a beat; a float at 10,000 still
+/// resolves a thousandth of a cycle. `outruntest --late` checks the phase the
+/// shaders get, and that the picture on Arena's clock is the picture at the
+/// same small phase.
+constexpr double kPhaseWrap = 10000.0;
+
+double wrapPhase( double cycles )
+{
+	return cycles - kPhaseWrap * std::floor( cycles / kPhaseWrap );
+}
+
 /// Wall clock, for hosts that never call SetTime. Steady rather than system,
 /// so nothing here moves when the machine's clock is corrected.
 double wallSeconds()
@@ -473,18 +500,18 @@ double OutrunPlugin::HostSecondsForTest() const
 }
 
 //---------------------------------------------------------------------------
-float OutrunPlugin::AdvancePhase()
+double OutrunPlugin::AdvancePhase()
 {
 	const double now  = hostSeconds;
 	const int    sync = static_cast< int >( std::lround( params[ PT_SYNC ] ) );
 	const double speed = static_cast< double >( SpeedFromParam( params[ PT_SPEED ] ) );
-	const float  manual = params[ PT_PHASE ];
+	const double manual = static_cast< double >( params[ PT_PHASE ] );
 
 	// Pinning replaces the CLOCK, not the whole phase. The Phase slider stays
 	// live underneath it, which is what lets tools/sweep.py prove that slider
 	// is connected -- a pin that swallowed it too would make it look dead.
 	if( phasePinned )
-		return pinnedPhase + manual;
+		return static_cast< double >( pinnedPhase ) + manual;
 
 	if( sync == static_cast< int >( Sync::Beat ) || sync == static_cast< int >( Sync::Bar ) )
 	{
@@ -516,11 +543,33 @@ float OutrunPlugin::AdvancePhase()
 	else if( lastHostTime >= 0.0 )
 	{
 		const double delta = std::clamp( now - lastHostTime, 0.0, kMaxFrameDelta );
-		phase += delta * speed;
+		//Wrapped as it goes, so a long session can't grow it out of range.
+		phase = wrapPhase( phase + delta * speed );
 	}
 	lastHostTime = now;
 
-	return static_cast< float >( phase ) + manual;
+	return phase + manual;
+}
+
+//---------------------------------------------------------------------------
+float OutrunPlugin::ShaderPhase( double cycles ) const
+{
+	return static_cast< float >( rawPhaseForTest ? cycles : wrapPhase( cycles ) );
+}
+
+void OutrunPlugin::SetRawPhaseForTest( bool raw )
+{
+	rawPhaseForTest = raw;
+}
+
+float OutrunPlugin::ShaderPhaseForTest() const
+{
+	return lastShaderPhase;
+}
+
+double OutrunPlugin::PhaseForTest() const
+{
+	return lastPhase;
 }
 
 //---------------------------------------------------------------------------
@@ -571,7 +620,7 @@ void OutrunPlugin::Render( int width, int height, GLuint inputTexture, float max
 	glGetIntegerv( GL_VIEWPORT, hostViewport );
 
 	UpdateClock();
-	const float phaseNow = AdvancePhase();
+	const double phaseNow = AdvancePhase();
 	UpdateAudio();
 
 	//The bass mean feeds Break Amount, so a kick can shove the strokes off
@@ -807,7 +856,7 @@ void OutrunPlugin::Render( int width, int height, GLuint inputTexture, float max
 }
 
 //---------------------------------------------------------------------------
-void OutrunPlugin::setStrokeUniformsAndDraw( int width, int height, float phaseNow, float breakEffective )
+void OutrunPlugin::setStrokeUniformsAndDraw( int width, int height, double phaseNow, float breakEffective )
 {
 	strokeShader.Set( "Engine", params[ PT_ENGINE ] );
 	strokeShader.Set( "Aspect", static_cast< float >( width ) / static_cast< float >( height ) );
@@ -834,7 +883,9 @@ void OutrunPlugin::setStrokeUniformsAndDraw( int width, int height, float phaseN
 	strokeShader.Set( "Saturation", SaturationFromParam( params[ PT_SATURATION ] ) );
 	strokeShader.Set( "Brightness", BrightnessFromParam( params[ PT_BRIGHTNESS ] ) );
 
-	strokeShader.Set( "Phase", phaseNow );
+	lastPhase       = phaseNow;
+	lastShaderPhase = ShaderPhase( phaseNow );
+	strokeShader.Set( "Phase", lastShaderPhase );
 
 	//FFGLShader::Set has no array overloads, so these go up raw.
 	strokeShader.Set( "AudioLevel", params[ PT_AUDIO_LEVEL ] );
@@ -858,11 +909,16 @@ void OutrunPlugin::setStrokeUniformsAndDraw( int width, int height, float phaseN
 		const float a = detail * 0.5f + 1.0f;
 		const float b = detail * 0.35f + 2.0f;
 
+		//One revolution per four cycles, and 4 divides the wrap, so the
+		//wrapped phase is exact here; reduced first so the float below never
+		//holds tens of thousands of radians.
+		const float turn = static_cast< float >( std::fmod( wrapPhase( phaseNow ), 4.0 ) ) * kTau * 0.25f;
+
 		for( int i = 0; i < kCurvePoints; ++i )
 		{
 			const float tau = static_cast< float >( i ) / static_cast< float >( kCurvePoints - 1 ) * kTau;
 			curveScratch[ static_cast< size_t >( i ) * 2 + 0 ] =
-				0.5f + 0.5f * scale * std::sin( a * tau + phaseNow * kTau * 0.25f + kTau * 0.25f ) / aspect;
+				0.5f + 0.5f * scale * std::sin( a * tau + turn + kTau * 0.25f ) / aspect;
 			curveScratch[ static_cast< size_t >( i ) * 2 + 1 ] =
 				0.5f + 0.5f * scale * std::sin( b * tau );
 		}

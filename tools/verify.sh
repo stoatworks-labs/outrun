@@ -189,6 +189,17 @@ step "Checks"
 # values it held before the preset, which is what used to drop every preset
 # straight back to Custom in real Resolume. See hostIsRestatingItself.
 "$BUILD/outruntest" --preset-echo
+# The host clock: whichever unit the host counts in, and then the phase on
+# Resolume's own clock -- Arena 7.29 sends about 88,000 seconds, where a
+# float phase steps in 1/64 of a cycle. --late checks the phase the shaders
+# get at 1 s, at Arena's clock and at ten days; --late-raw hands them the
+# unwrapped phase, as 1.0.7 did, and must fail, or the check is blind.
+"$BUILD/outruntest" --clock
+"$BUILD/outruntest" --late
+if "$BUILD/outruntest" --late-raw >/dev/null 2>&1; then
+	fail "--late-raw passed: the late-clock check can no longer see an unwrapped phase"
+fi
+echo "ok   --late-raw fails, as it must"
 
 #---------------------------------------------------------------------------
 step "Dead controls"

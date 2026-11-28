@@ -75,19 +75,21 @@ float channel( vec2 at )
 	if( mode == 1 )
 		return c.a;
 
+	//Un-premultiply before taking luma or chroma, or a soft edge in the alpha
+	//channel reads as a brightness (or saturation) ramp and the Sobel finds a
+	//wide smear where there is a hard boundary. Resolume hands an effect
+	//premultiplied pixels.
+	vec3 straight = c.a > 0.0031 ? c.rgb / c.a : c.rgb;
+
 	if( mode == 2 )
 	{
 		//Chroma distance from the pixel's own grey. Finds the boundary between
 		//two colours of equal brightness, which is exactly the case a luma
 		//Sobel is blind to and which brand artwork is full of.
-		float y = dot( c.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-		return length( c.rgb - vec3( y ) ) + y * 0.25;
+		float y = dot( straight, vec3( 0.2126, 0.7152, 0.0722 ) );
+		return length( straight - vec3( y ) ) + y * 0.25;
 	}
 
-	//Un-premultiply before taking luma, or a soft edge in the alpha channel
-	//reads as a brightness ramp and the Sobel finds a wide smear where there
-	//is a hard boundary.
-	vec3 straight = c.a > 0.0031 ? c.rgb / c.a : c.rgb;
 	float luma = dot( straight, vec3( 0.2126, 0.7152, 0.0722 ) );
 
 	if( mode == 3 )

@@ -57,12 +57,12 @@ float channel( vec2 at )
 	int mode = int( SourceMode + 0.5 );
 	if( mode == 1 )
 		return c.a;
+	vec3 straight = c.a > 0.0031 ? c.rgb / c.a : c.rgb;
 	if( mode == 2 )
 	{
-		float y = dot( c.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-		return length( c.rgb - vec3( y ) ) + y * 0.25;
+		float y = dot( straight, vec3( 0.2126, 0.7152, 0.0722 ) );
+		return length( straight - vec3( y ) ) + y * 0.25;
 	}
-	vec3 straight = c.a > 0.0031 ? c.rgb / c.a : c.rgb;
 	float luma = dot( straight, vec3( 0.2126, 0.7152, 0.0722 ) );
 	if( mode == 3 )
 		return c.a * ( 0.35 + 0.65 * luma );

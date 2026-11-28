@@ -669,6 +669,192 @@ void driveClock( OutrunPlugin& plugin, double seconds )
 }
 
 //---------------------------------------------------------------------------
+// --late: the phase on Resolume's clock.
+//
+// Arena 7.29 on macOS sends about 88,000 seconds a minute after it starts.
+// In Beat sync that is ~176,000 cycles, where a float steps in 1/64 of a
+// cycle; 1.0.7 sent the shaders exactly that float. This drives the plugin's
+// real clock path (SetTime, SetBeatInfo, ProcessOpenGL) at 1 s, at Arena's
+// clock and at ten days, in Beat and Bar sync, and checks three things:
+//
+//   1. the plugin's own double phase is the one the bar recovery should give;
+//   2. the float the stroke shader gets is that phase, wrapped, to within
+//      1/1024 of a cycle;
+//   3. the frame drawn on the big clock is the frame drawn with the phase
+//      pinned to the same small value, on the Grid and the hashed Skyline.
+//
+// `--late-raw` hands the shaders the unwrapped phase, as 1.0.7 did, and must
+// fail -- the proof that the check can see the bug at all.
+//---------------------------------------------------------------------------
+constexpr double kLateWrap = 10000.0;
+
+double lateWrap( double cycles )
+{
+	return cycles - kLateWrap * std::floor( cycles / kLateWrap );
+}
+
+int runLateCheck( bool raw )
+{
+	constexpr int w = 320, h = 180;
+	constexpr int kFrames = 8;
+	constexpr double kBpm = 120.0, barSeconds = 240.0 / kBpm;//driveClock's tempo
+
+	struct Clock
+	{
+		const char* name;
+		double seconds;
+	};
+	const Clock clocks[] = {
+		{ "1 s", 1.37 },
+		{ "Arena's clock", 88113.37 },
+		{ "ten days", 864000.37 },
+	};
+	struct SyncCase
+	{
+		const char* name;
+		Sync sync;
+		double cyclesPerBar;
+	};
+	const SyncCase syncs[] = {
+		{ "Beat", Sync::Beat, 4.0 },
+		{ "Bar", Sync::Bar, 1.0 },
+	};
+	struct SpeedCase
+	{
+		const char* name;
+		float value;
+	};
+	// The default is 0.06 cycles a beat; the maximum is two, which puts the
+	// raw clock's float steps far past the tolerance as well as the pixels.
+	const SpeedCase speeds[] = {
+		{ "default", -1.0f },
+		{ "max", 1.0f },
+	};
+	struct PathCase
+	{
+		const char* name;
+		Path path;
+	};
+	const PathCase paths[] = {
+		{ "Grid", Path::Grid },
+		{ "Skyline", Path::Skyline },
+	};
+
+	const std::vector< unsigned char > card = buildCard( w, h );
+	const GLuint sourceTexture              = makeTexture( w, h, card.data() );
+	const GLuint outputTexture              = makeTexture( w, h, nullptr );
+	const GLuint outputFBO                  = makeFramebuffer( outputTexture );
+
+	FFGLTextureStruct inputStruct = {};
+	inputStruct.Width = inputStruct.HardwareWidth = static_cast< FFUInt32 >( w );
+	inputStruct.Height = inputStruct.HardwareHeight = static_cast< FFUInt32 >( h );
+	inputStruct.Handle                              = sourceTexture;
+	FFGLTextureStruct* inputs[ 1 ]                  = { &inputStruct };
+
+	// Renders kFrames at `start` + i/60 and returns the last frame. The pinned
+	// run renders the same frames too, so anything else that runs on the
+	// clock (the audio filter) sees the same history either way.
+	auto render = [ & ]( OutrunPlugin& plugin, double start, double& phase, float& shaderPhase ) {
+		FFGLViewportStruct viewport = {};
+		viewport.width              = static_cast< FFUInt32 >( w );
+		viewport.height             = static_cast< FFUInt32 >( h );
+		std::vector< unsigned char > out;
+		if( plugin.InitGL( &viewport ) != FF_SUCCESS )
+			return out;
+		ProcessOpenGLStruct process = {};
+		process.numInputTextures    = 1;
+		process.inputTextures       = inputs;
+		process.HostFBO             = outputFBO;
+		for( int frame = 0; frame < kFrames; ++frame )
+		{
+			driveClock( plugin, start + static_cast< double >( frame ) / 60.0 );
+			glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
+			glViewport( 0, 0, w, h );
+			glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+			glClear( GL_COLOR_BUFFER_BIT );
+			if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+				return std::vector< unsigned char >();
+		}
+		phase       = plugin.PhaseForTest();
+		shaderPhase = plugin.ShaderPhaseForTest();
+		out         = readBackRaw( outputFBO, w, h );
+		plugin.DeInitGL();
+		return out;
+	};
+
+	int failures = 0;
+	for( const SyncCase& sc : syncs )
+		for( const SpeedCase& sp : speeds )
+		for( const Clock& c : clocks )
+			for( const PathCase& pc : paths )
+			{
+				OutrunPlugin late;
+				late.SetFloatParameter( PT_ENGINE, static_cast< float >( Engine::Paths ) );
+				late.SetFloatParameter( PT_PATH, static_cast< float >( pc.path ) );
+				late.SetFloatParameter( PT_SYNC, static_cast< float >( sc.sync ) );
+				if( sp.value >= 0.0f )
+					late.SetFloatParameter( PT_SPEED, sp.value );
+				late.SetRawPhaseForTest( raw );
+
+				double phase      = 0.0;
+				float shaderPhase = 0.0f;
+				const std::vector< unsigned char > big = render( late, c.seconds, phase, shaderPhase );
+
+				// 1. What the bar recovery should give, from the last frame's time.
+				const double last     = c.seconds + static_cast< double >( kFrames - 1 ) / 60.0;
+				const double speed    = static_cast< double >( SpeedFromParam( late.GetFloatParameter( PT_SPEED ) ) );
+				const double expected = last / barSeconds * sc.cyclesPerBar * speed;
+				const double recovery = std::abs( phase - expected );
+
+				// 2. The shader's float against that phase, wrapped -- compared
+				// modulo the wrap, so the raw build is judged on its rounding
+				// and not on the 10,000s it never subtracted.
+				const double toShader = std::abs( std::remainder( static_cast< double >( shaderPhase ) - lateWrap( phase ), kLateWrap ) );
+
+				// 3. The same picture with the phase pinned small.
+				OutrunPlugin pinned;
+				pinned.SetFloatParameter( PT_ENGINE, static_cast< float >( Engine::Paths ) );
+				pinned.SetFloatParameter( PT_PATH, static_cast< float >( pc.path ) );
+				pinned.SetFloatParameter( PT_SYNC, static_cast< float >( sc.sync ) );
+				if( sp.value >= 0.0f )
+					pinned.SetFloatParameter( PT_SPEED, sp.value );
+				pinned.SetPhaseOverride( static_cast< float >( lateWrap( phase ) ) );
+				double pinnedPhase = 0.0;
+				float pinnedShader = 0.0f;
+				const std::vector< unsigned char > small = render( pinned, c.seconds, pinnedPhase, pinnedShader );
+
+				int worst = 0;
+				size_t differing = 0;
+				const bool rendered = !big.empty() && big.size() == small.size();
+				if( rendered )
+					for( size_t i = 0; i < big.size(); ++i )
+					{
+						const int d = std::abs( static_cast< int >( big[ i ] ) - static_cast< int >( small[ i ] ) );
+						worst = std::max( worst, d );
+						if( d > 1 )
+							++differing;
+					}
+
+				const bool ok = rendered && recovery < 1e-5 && toShader < 1.0 / 1024.0 && worst <= 1;
+				std::printf( "late %-4s %-7s %-13s %-7s phase=%-14.4f shader=%-12.4f off by %.6f cycle, %6zu bytes differ (worst %3d)  %s\n",
+				             sc.name, sp.name, c.name, pc.name, phase, static_cast< double >( shaderPhase ), toShader,
+				             differing, worst, ok ? "ok" : "FAILED" );
+				if( !rendered )
+					std::fprintf( stderr, "  a frame did not render\n" );
+				if( recovery >= 1e-5 )
+					std::fprintf( stderr, "  the bar recovery gave %.6f, expected %.6f\n", phase, expected );
+				if( !ok )
+					++failures;
+			}
+
+	glDeleteFramebuffers( 1, &outputFBO );
+	glDeleteTextures( 1, &outputTexture );
+	glDeleteTextures( 1, &sourceTexture );
+	std::printf( "%s\n", failures == 0 ? "late: all ok" : "late: FAILURES" );
+	return failures == 0 ? 0 : 1;
+}
+
+//---------------------------------------------------------------------------
 // --palettes: the GLSL lookup against the CPU bake, entry by entry.
 //---------------------------------------------------------------------------
 int runPaletteCheck()
@@ -974,6 +1160,8 @@ int main( int argc, char** argv )
 	float noise      = 0.0f;
 	bool wantList    = false;
 	bool wantClock   = false;
+	bool wantLate    = false;
+	bool wantLateRaw = false;
 	bool wantPalettes = false;
 	bool wantPipe    = false;
 	bool havePhase   = false;
@@ -998,6 +1186,8 @@ int main( int argc, char** argv )
 				"  --frames N            frames to render before reading back (default 30)\n"
 				"  --time T              spread the frames over T seconds of clock instead\n"
 				"  --clock               self-test the host clock unit calibration\n"
+				"  --late                the phase on Resolume's clock: 1 s, Arena's, ten days\n"
+				"  --late-raw            the same with the unwrapped phase; must fail\n"
 				"  --fps N               synthetic frame rate driving the animation (default 60)\n"
 				"  --phase F             pin the driven phase (the Phase slider stays live)\n"
 				"  --noise F             per-frame noise on the card, 0..1. What Stability is for.\n"
@@ -1066,6 +1256,10 @@ int main( int argc, char** argv )
 			wantList = true;
 		else if( argument == "--clock" )
 			wantClock = true;
+		else if( argument == "--late" )
+			wantLate = true;
+		else if( argument == "--late-raw" )
+			wantLate = wantLateRaw = true;
 		else if( argument == "--palettes" )
 			wantPalettes = true;
 		else if( argument == "--pipe" )
@@ -1125,6 +1319,14 @@ int main( int argc, char** argv )
 	{
 		std::fprintf( stderr, "could not create an OpenGL context\n" );
 		return 1;
+	}
+
+	if( wantLate )
+	{
+		const int result = runLateCheck( wantLateRaw );
+		CGLSetCurrentContext( nullptr );
+		CGLDestroyContext( context );
+		return result;
 	}
 
 	if( wantPalettes )

@@ -360,7 +360,9 @@ function draw(nowMs) {
 	const now = nowMs / 1000;
 	const dt = last >= 0 ? Math.min(now - last, 0.25) : 0;
 	last = now;
-	phase += dt * map.speed(state.speed);
+	// Wrapped at 10,000 cycles like the plugin, so a tab left open for days
+	// never hands the shader a phase a float can't resolve.
+	phase = (phase + dt * map.speed(state.speed)) % 10000;
 
 	const w = canvas.width = canvas.clientWidth * Math.min(devicePixelRatio, 2) | 0;
 	const h = canvas.height = canvas.clientHeight * Math.min(devicePixelRatio, 2) | 0;
